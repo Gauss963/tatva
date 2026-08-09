@@ -6,6 +6,52 @@ import jax
 import jax.numpy as jnp
 
 
+def linear_slip_weakening_coefficient(
+    slip: jax.Array,
+    *,
+    static_friction: float | jax.Array,
+    kinetic_friction: float | jax.Array,
+    characteristic_slip: float | jax.Array,
+) -> jax.Array:
+    """Evaluate a linear slip-weakening friction coefficient.
+
+    The coefficient decreases linearly from ``static_friction`` at zero slip
+    to ``kinetic_friction`` at ``|slip| = characteristic_slip`` and remains at
+    the kinetic value thereafter. Scalar or spatially varying parameters are
+    accepted and follow JAX broadcasting rules.
+    """
+    weakening_fraction = jnp.clip(
+        jnp.abs(slip) / characteristic_slip,
+        0.0,
+        1.0,
+    )
+    return static_friction - (
+        static_friction - kinetic_friction
+    ) * weakening_fraction
+
+
+def linear_slip_weakening_strength(
+    slip: jax.Array,
+    normal_stress: jax.Array,
+    *,
+    static_friction: float | jax.Array,
+    kinetic_friction: float | jax.Array,
+    characteristic_slip: float | jax.Array,
+) -> jax.Array:
+    """Evaluate linear slip-weakening strength for compressive normal stress.
+
+    ``normal_stress`` is positive in compression. Contact opening and traction
+    direction are deliberately left to the caller's contact formulation.
+    """
+    coefficient = linear_slip_weakening_coefficient(
+        slip,
+        static_friction=static_friction,
+        kinetic_friction=kinetic_friction,
+        characteristic_slip=characteristic_slip,
+    )
+    return coefficient * normal_stress
+
+
 def _asinh_exp(log_value: jax.Array) -> jax.Array:
     """Evaluate ``asinh(exp(log_value))`` without overflowing."""
     positive_log = jnp.maximum(log_value, 0.0)

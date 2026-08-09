@@ -6,12 +6,48 @@ import pytest
 jax.config.update("jax_enable_x64", True)
 
 from tatva.friction import (
+    linear_slip_weakening_coefficient,
+    linear_slip_weakening_strength,
     regularized_rate_state_initial_state,
     regularized_rate_state_strength,
     steady_state_age,
     update_ageing_state,
     velocity_weakening_strengthening_coefficient,
 )
+
+
+def test_linear_slip_weakening_coefficient_reaches_kinetic_value():
+    slip = jnp.array([0.0, 0.2, 0.4, 0.8, -0.2])
+    coefficient = linear_slip_weakening_coefficient(
+        slip,
+        static_friction=0.8,
+        kinetic_friction=0.6,
+        characteristic_slip=0.4,
+    )
+    assert np.allclose(np.asarray(coefficient), [0.8, 0.7, 0.6, 0.6, 0.7])
+
+
+def test_linear_slip_weakening_supports_spatial_profiles():
+    coefficient = linear_slip_weakening_coefficient(
+        jnp.array([0.1, 0.2]),
+        static_friction=jnp.array([0.8, 0.9]),
+        kinetic_friction=jnp.array([0.6, 0.5]),
+        characteristic_slip=jnp.array([0.2, 0.4]),
+    )
+    assert np.allclose(np.asarray(coefficient), [0.7, 0.7])
+
+
+def test_linear_slip_weakening_strength_is_jittable():
+    strength = jax.jit(
+        lambda slip, normal_stress: linear_slip_weakening_strength(
+            slip,
+            normal_stress,
+            static_friction=0.8,
+            kinetic_friction=0.6,
+            characteristic_slip=0.4,
+        )
+    )(jnp.array([0.0, 0.2, 0.4]), jnp.array([10.0, 10.0, 10.0]))
+    assert np.allclose(np.asarray(strength), [8.0, 7.0, 6.0])
 
 
 def test_ageing_state_grows_linearly_while_sticking():
